@@ -37,7 +37,6 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import ConfirmDialog from '@/components/shared/ConfirmDialog'
-import { formatDistanceToNow } from 'date-fns'
 
 const INTERFACES = ['ens5', 'ens6', 'any']
 const PROTOCOLS = ['all', 'tcp', 'udp', 'icmp']
@@ -54,6 +53,17 @@ function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(2)} MB`
+}
+
+/** Relative time (e.g. "5m ago"); same format as the dashboard's recent activity. */
+function timeAgo(isoString) {
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(isoString).getTime()) / 1000))
+  if (diffSec < 60) return 'just now'
+  const diffMin = Math.floor(diffSec / 60)
+  if (diffMin < 60) return `${diffMin}m ago`
+  const diffHr = Math.floor(diffMin / 60)
+  if (diffHr < 24) return `${diffHr}h ago`
+  return `${Math.floor(diffHr / 24)}d ago`
 }
 
 export default function CapturesPage() {
@@ -301,11 +311,11 @@ export default function CapturesPage() {
                     </TableCell>
                     <TableCell>{formatBytes(c.size_bytes)}</TableCell>
                     <TableCell>
-                      {c.started_at
-                        ? formatDistanceToNow(new Date(c.started_at), {
-                            addSuffix: true,
-                          })
-                        : '—'}
+                      {c.started_at ? (
+                        <time dateTime={c.started_at} title={new Date(c.started_at).toLocaleString()}>
+                          {timeAgo(c.started_at)}
+                        </time>
+                      ) : '—'}
                     </TableCell>
                     <TableCell>
                       <div className="flex gap-2">
