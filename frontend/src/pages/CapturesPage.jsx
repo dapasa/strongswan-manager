@@ -68,7 +68,9 @@ function timeAgo(isoString) {
 
 export default function CapturesPage() {
   const queryClient = useQueryClient()
-  const { data: servers = [] } = useServers()
+  // GET /servers is paginated ({ items, total, ... }); 100 is the API's max page size
+  const { data: serversPage } = useServers({ pageSize: 100 })
+  const servers = serversPage?.items ?? []
   const { data: captures = [], isLoading } = useCaptures()
   const startCapture = useStartCapture()
   const deleteCapture = useDeleteCapture()
@@ -365,7 +367,9 @@ export default function CapturesPage() {
           deleteCapture.mutate(deleteTarget.id)
           setDeleteTarget(null)
         }}
-        onCancel={() => setDeleteTarget(null)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
       />
     </div>
   )
