@@ -13,6 +13,8 @@ const ServerListPage = lazy(() => import('@/pages/ServerListPage'))
 const ServerFormPage = lazy(() => import('@/pages/ServerFormPage'))
 const AuditLogPage = lazy(() => import('@/pages/AuditLogPage'))
 const UserManagementPage = lazy(() => import('@/pages/UserManagementPage'))
+const ElevatedAccessPage = lazy(() => import('@/pages/ElevatedAccessPage'))
+const CapturesPage = lazy(() => import('@/pages/CapturesPage'))
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'))
 const Login = lazy(() => import('@/pages/Login'))
 const Callback = lazy(() => import('@/pages/Callback'))
@@ -69,6 +71,9 @@ export default function App() {
                   <UserManagementPage />
                 </RoleGuard>
               } />
+              {/* Tier 1/2 pages gate themselves with PermGuard; the API enforces the permissions */}
+              <Route path="/elevated-access" element={<ElevatedAccessPage />} />
+              <Route path="/captures" element={<CapturesPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Route>
