@@ -46,6 +46,7 @@ const TIER1_KEYS = [
   'routes.write',
   'iptables.filter',
   'iptables.snat',
+  'capture.headers',
 ]
 
 /**
