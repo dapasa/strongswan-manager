@@ -291,8 +291,6 @@ Changes on this screen take effect immediately.
 - **Tier 1 Permissions**: tick the standing permissions this operator should have (see [the table](#tier-1-permissions-standing)).
 - **Shortcut Member ID**: the user's Shortcut member UUID. It is **required** for the user to request Tier 2 access: the request card is filed in Shortcut under this member.
 
-> Known gap: the dialog does not list `capture.headers` yet, so this permission cannot be granted from the UI.
-
 ---
 
 ## 9. Elevated Access (Tier 2)
