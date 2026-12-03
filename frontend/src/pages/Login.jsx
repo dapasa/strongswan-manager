@@ -6,13 +6,16 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
 /**
- * Login page — local username/password form.
+ * Login page.
+ *
+ * In local mode: username/password form.
+ * In aws mode: instructions to open vvconnect to sign in via AWS SSO.
+ *   The actual token exchange happens in /auth/aws (AwsCallback.jsx).
  *
  * Redirects to / after a successful login.
- * Displays errors inline; never shows a skeleton loop.
  */
 export default function Login() {
-  const { isAuthenticated, isLoading, login } = useAuth()
+  const { isAuthenticated, isLoading, login, authMode } = useAuth()
   const navigate = useNavigate()
 
   const [username, setUsername] = useState('')
@@ -29,6 +32,36 @@ export default function Login() {
   // Show nothing while checking stored token (brief flicker suppression)
   if (isLoading) {
     return null
+  }
+
+  // AWS mode — no password form; user must sign in via vvconnect
+  if (authMode === 'aws') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="w-full max-w-sm rounded-lg border border-border bg-card p-8 space-y-4">
+          <div className="text-center">
+            <h1 className="text-2xl font-bold text-foreground">VPN Manager</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Sign in with your AWS SSO account.
+            </p>
+          </div>
+
+          <div className="rounded-md bg-muted p-4 text-sm space-y-2">
+            <p className="font-medium text-foreground">How to sign in:</p>
+            <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
+              <li>Open <strong>vvconnect</strong> on your device.</li>
+              <li>Select <strong>VPN Manager</strong> from the app list.</li>
+              <li>vvconnect will open this page and sign you in automatically.</li>
+            </ol>
+          </div>
+
+          <p className="text-xs text-muted-foreground text-center">
+            Your sign-in is verified against your AWS IAM Identity Center account.
+            Permissions are derived automatically from your AWS role.
+          </p>
+        </div>
+      </div>
+    )
   }
 
   async function handleSubmit(e) {

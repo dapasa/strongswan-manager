@@ -217,7 +217,8 @@ function TableSkeleton() {
 }
 
 export default function UserManagementPage() {
-  const { user: currentUser } = useAuth()
+  const { user: currentUser, authMode } = useAuth()
+  const awsMode = authMode === 'aws'
   const { data, isLoading, isError, error } = useUsers()
   const updateUser = useUpdateUser()
   const revokeUserSessions = useRevokeUserSessions()
@@ -321,6 +322,12 @@ export default function UserManagementPage() {
       {/* Users table */}
       {!isLoading && !isError && data?.items?.length > 0 && (
         <TooltipProvider>
+          {awsMode && (
+            <div className="rounded-md border border-muted bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
+              <strong>AWS mode:</strong> roles and Tier 1 permissions are derived from AWS IAM at each sign-in
+              and cannot be changed here. Shortcut member ID and active status remain editable.
+            </div>
+          )}
           <div className="rounded-lg border border-surface-border">
             <Table>
               <TableHeader>
@@ -353,9 +360,9 @@ export default function UserManagementPage() {
                       {/* Email */}
                       <TableCell className="text-sm">{user.email}</TableCell>
 
-                      {/* Role — inline select or badge */}
+                      {/* Role — badge only in aws mode (IAM-derived); select otherwise */}
                       <TableCell>
-                        {self ? (
+                        {awsMode || self ? (
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <div>
@@ -365,7 +372,9 @@ export default function UserManagementPage() {
                               </div>
                             </TooltipTrigger>
                             <TooltipContent>
-                              You cannot change your own role
+                              {awsMode
+                                ? 'Role is derived from AWS IAM at each sign-in'
+                                : 'You cannot change your own role'}
                             </TooltipContent>
                           </Tooltip>
                         ) : (
@@ -442,7 +451,7 @@ export default function UserManagementPage() {
                               </Button>
                             </>
                           )}
-                          {user.role === 'operator' && (
+                          {user.role === 'operator' && !awsMode && (
                             <Button
                               variant="outline"
                               size="sm"

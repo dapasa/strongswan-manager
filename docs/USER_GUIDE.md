@@ -31,18 +31,46 @@ The manager is the only writer of tunnel configuration on the nodes. Make change
 
 ## 1. Signing in, roles and permissions
 
+The manager supports two sign-in modes. The active mode is determined by the server configuration and cannot be changed from the UI.
+
+### Local mode
+
 ![Sign-in page](images/01-login.png)
 
 Sign in with your email and password. A session lasts 8 hours by default; after that you are asked to sign in again.
 
-The header has two exit options:
+### AWS mode (AUTH_MODE=aws)
+
+The sign-in page shows instructions to open **vvconnect** instead of a username/password form.
+
+1. Open **vvconnect** on your device.
+2. Select **VPN Manager** from the app list.
+3. vvconnect signs you in automatically — it generates a short-lived presigned AWS credential and delivers it to the manager. No password is required.
+
+Your role and Tier 1 permissions are derived from your AWS IAM Identity Center role at every sign-in. They cannot be changed from the Users screen. AWS permission changes take effect the next time you sign in.
+
+Sessions in aws mode last 60 minutes by default. Sign in again via vvconnect when the session expires.
+
+---
+
+The header has two exit options (both modes):
 
 - **Logout** ends the session in this browser.
 - **Sign out everywhere** revokes every active session on all your devices, including this one. Use it if you think a session was left open somewhere.
 
 ### Roles
 
-Each user has one role. An admin sets it on the **Users** screen.
+Each user has one role.
+
+In **local mode**: an admin sets the role on the **Users** screen.
+
+In **aws mode**: the role is derived automatically from your AWS IAM Identity Center permission set at sign-in. The mapping is:
+
+| AWS permission set has | Derived role |
+|------------------------|--------------|
+| `AdministratorAccess` policy | `admin` |
+| Any Tier 1 permission (see table below) | `operator` |
+| Neither | `viewer` |
 
 | Role | What it can do |
 |------|----------------|
@@ -52,21 +80,23 @@ Each user has one role. An admin sets it on the **Users** screen.
 
 ### Tier 1 permissions (standing)
 
-An admin grants these per operator in **Users → Permissions**. They do not expire.
+In **local mode**: an admin grants these per operator in **Users → Permissions**. They do not expire.
 
-| Permission | Allows |
-|------------|--------|
-| `tunnels.write` | Create, edit, delete and retry tunnels |
-| `tunnels.connect` | Bring tunnels up and down |
-| `tunnels.psk` | Rotate a tunnel's pre-shared key |
-| `routes.write` | Create, delete and retry VPC routes |
-| `iptables.filter` | Create, edit, retry and delete ACCEPT / DROP / REJECT rules |
-| `iptables.snat` | Create, edit, retry and delete SNAT rules |
-| `capture.headers` | Run header-only packet captures and view their output |
+In **aws mode**: permissions are derived from AWS IAM at every sign-in using `iam:SimulatePrincipalPolicy`. The mapping is:
+
+| Permission | Allows | Derived from (aws mode) |
+|------------|--------|-------------------------|
+| `tunnels.write` | Create, edit, delete and retry tunnels | `s3:PutObject` on the config bucket `connections/` prefix |
+| `tunnels.connect` | Bring tunnels up and down | `ssm:StartSession` on VPN instance(s) |
+| `tunnels.psk` | Rotate a tunnel's pre-shared key | `s3:PutObject` on the config bucket `secrets/` prefix |
+| `routes.write` | Create, delete and retry VPC routes | `ec2:CreateRoute` on managed route tables |
+| `iptables.filter` | Create, edit, retry and delete ACCEPT / DROP / REJECT rules | `s3:PutObject` on the config bucket `iptables-filter/` prefix |
+| `iptables.snat` | Create, edit, retry and delete SNAT rules | `s3:PutObject` on the config bucket `snat/` prefix |
+| `capture.headers` | Run header-only packet captures and view their output | `s3:PutObject` on the capture bucket `captures/` prefix |
 
 ### Tier 2 permissions (temporary, approved)
 
-Tier 2 access is time-limited and needs a lead's approval in Shortcut each time. See [Elevated Access](#9-elevated-access-tier-2).
+Tier 2 access is time-limited and needs a lead's approval in Shortcut each time. See [Elevated Access](#9-elevated-access-tier-2). This works the same in both sign-in modes.
 
 | Permission | Allows | Max duration |
 |------------|--------|--------------|
@@ -279,17 +309,21 @@ Every change, through the UI or the API, is recorded with who made it, when, and
 
 Changes on this screen take effect immediately.
 
-- **Role**: change it with the dropdown (`admin`, `operator`, `viewer`).
-- **Activate / Deactivate**: a deactivated user cannot sign in or use the API.
+- **Role**: change it with the dropdown (`admin`, `operator`, `viewer`). **Not available in aws mode** — the role is derived from AWS IAM at each sign-in.
+- **Activate / Deactivate**: a deactivated user cannot sign in or use the API, regardless of their AWS permissions. Use this as a kill switch in aws mode.
 - **Revoke sessions**: signs the user out of every device. They can sign in again.
-- **Permissions**: opens the dialog below.
+- **Permissions**: opens the dialog below. **Not available in aws mode** — Tier 1 permissions are derived from AWS IAM at each sign-in.
 
-### Permissions dialog
+### Permissions dialog (local mode only)
 
 ![Permissions dialog](images/14-user-permissions.png)
 
+This dialog is not shown when the server is in aws mode.
+
 - **Tier 1 Permissions**: tick the standing permissions this operator should have (see [the table](#tier-1-permissions-standing)).
 - **Shortcut Member ID**: the user's Shortcut member UUID. It is **required** for the user to request Tier 2 access: the request card is filed in Shortcut under this member.
+
+In **aws mode**, the Shortcut Member ID is resolved automatically from the user's AWS session email at first sign-in. An admin can still set or correct it via the Users screen if needed; it is the only user field editable in aws mode besides active status.
 
 ---
 

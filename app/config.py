@@ -41,8 +41,11 @@ class Settings(BaseSettings):
     # Auth mode
     auth_mode: str = Field(
         default="local",
-        description="Authentication mode: 'local' (username/password JWT) or 'oidc' (external IdP). "
-        "Default is 'local'. Set to 'oidc' when an external provider is configured.",
+        description=(
+            "Authentication mode: 'local' (username/password JWT), 'oidc' (external IdP), "
+            "or 'aws' (AWS IAM Identity Center via vvconnect presigned STS token). "
+            "Default is 'local'."
+        ),
     )
 
     # Local JWT auth (required when auth_mode=local)
@@ -292,6 +295,36 @@ class Settings(BaseSettings):
     )
 
     # ---------------------------------------------------------------------------
+    # AWS identity auth (required when auth_mode=aws)
+    # ---------------------------------------------------------------------------
+    aws_identity_account_id: str | None = Field(
+        default=None,
+        description=(
+            "AWS account ID that callers must belong to. "
+            "Required when AUTH_MODE=aws. "
+            "Example: '590183967565'."
+        ),
+    )
+    aws_identity_audience: str | None = Field(
+        default=None,
+        description=(
+            "Value of the x-strongswan-manager-id header included in the presigned STS URL. "
+            "Must match the audience bound into the presigned URL signature. "
+            "Required when AUTH_MODE=aws. "
+            "Format: 'strongswan-manager-<env>', e.g. 'strongswan-manager-dev'."
+        ),
+    )
+    aws_auth_jwt_expire_minutes: int = Field(
+        default=60,
+        ge=5,
+        le=1440,
+        description=(
+            "JWT lifetime in minutes when AUTH_MODE=aws (default 60). "
+            "AWS permission changes apply within this window."
+        ),
+    )
+
+    # ---------------------------------------------------------------------------
     # Packet capture
     # ---------------------------------------------------------------------------
     capture_bucket: str = Field(
@@ -351,7 +384,7 @@ class Settings(BaseSettings):
     @field_validator("auth_mode")
     @classmethod
     def validate_auth_mode(cls, v: str) -> str:
-        allowed = {"local", "oidc"}
+        allowed = {"local", "oidc", "aws"}
         lower = v.lower()
         if lower not in allowed:
             raise ValueError(f"auth_mode must be one of {allowed}")
@@ -366,6 +399,11 @@ class Settings(BaseSettings):
             )
         if self.auth_mode == "oidc" and not self.oidc_issuer_url:
             raise ValueError("OIDC_ISSUER_URL is required when AUTH_MODE=oidc")
+        if self.auth_mode == "aws":
+            if not self.aws_identity_account_id:
+                raise ValueError("AWS_IDENTITY_ACCOUNT_ID is required when AUTH_MODE=aws")
+            if not self.aws_identity_audience:
+                raise ValueError("AWS_IDENTITY_AUDIENCE is required when AUTH_MODE=aws")
 
     model_config = {
         "env_file": ".env",
