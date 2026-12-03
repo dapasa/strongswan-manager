@@ -6,8 +6,10 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user, require_admin
+from app.config import get_settings
 from app.db.models import TIER1_PERMISSION_KEYS, User
 from app.db.session import get_db
+from app.exceptions import ConflictError
 from app.logging_config import get_logger
 from app.schemas.common import PaginatedResponse
 from app.schemas.user import (
@@ -20,6 +22,16 @@ from app.services import permissions as perm_service
 from app.services import user_service
 
 logger = get_logger(__name__)
+
+_AWS_PERMISSIONS_CONFLICT = (
+    "Tier 1 permissions are derived from AWS IAM at each sign-in in aws mode "
+    "and cannot be set manually."
+)
+_AWS_ROLE_CONFLICT = (
+    "Role is derived from AWS IAM at each sign-in in aws mode "
+    "and cannot be set manually. "
+    "shortcut_member_id and is_active remain editable."
+)
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
@@ -82,7 +94,13 @@ async def update_user(
     """Update a user's role, is_active status, and/or Shortcut member ID. Admin only.
 
     Cannot modify your own role or deactivate your own account.
+
+    In aws mode, role changes return 409. shortcut_member_id and is_active stay editable.
     """
+    settings = get_settings()
+    if settings.auth_mode == "aws" and data.role is not None:
+        raise ConflictError(_AWS_ROLE_CONFLICT)
+
     user = await user_service.update_user(
         db,
         user_id,
@@ -164,7 +182,13 @@ async def set_user_permissions(
     - Pass an empty list to revoke all permissions.
     - Unknown keys are silently ignored.
     - Admin users are skipped (they always have all permissions implicitly).
+
+    In aws mode, returns 409 — permissions are derived from AWS at each sign-in.
     """
+    settings = get_settings()
+    if settings.auth_mode == "aws":
+        raise ConflictError(_AWS_PERMISSIONS_CONFLICT)
+
     user = await user_service.get_user(db, user_id)
     if user.role == "admin":
         return UserPermissionsResponse(

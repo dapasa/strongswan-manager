@@ -18,6 +18,7 @@ const CapturesPage = lazy(() => import('@/pages/CapturesPage'))
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'))
 const Login = lazy(() => import('@/pages/Login'))
 const Callback = lazy(() => import('@/pages/Callback'))
+const AwsCallback = lazy(() => import('@/pages/AwsCallback'))
 
 function LoadingFallback() {
   return (
@@ -37,6 +38,7 @@ export default function App() {
           {/* Public routes — no auth required */}
           <Route path="/login" element={<Login />} />
           <Route path="/auth/callback" element={<Callback />} />
+          <Route path="/auth/aws" element={<AwsCallback />} />
 
           {/* Protected routes — require authentication */}
           <Route element={<ProtectedRoute />}>

@@ -28,6 +28,15 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 # ---------------------------------------------------------------------------
 
 
+class AuthModeResponse(BaseModel):
+    auth_mode: str = Field(description="Authentication mode: 'local', 'oidc', or 'aws'")
+
+
+# ---------------------------------------------------------------------------
+# Schemas
+# ---------------------------------------------------------------------------
+
+
 class LoginRequest(BaseModel):
     username: str = Field(..., description="User email address")
     password: str = Field(..., min_length=1, description="User password")
@@ -39,8 +48,61 @@ class TokenResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Schemas (continued)
+# ---------------------------------------------------------------------------
+
+
+class AwsLoginRequest(BaseModel):
+    token: str = Field(..., description="ssm-aws-v1.<base64url> presigned STS token from vvconnect")
+
+
+# ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/mode",
+    response_model=AuthModeResponse,
+    summary="Return the configured authentication mode (public)",
+)
+async def get_auth_mode() -> AuthModeResponse:
+    """Return the auth mode so the frontend can adapt its login UI.
+
+    This endpoint is public (no authentication required).
+    """
+    settings = get_settings()
+    return AuthModeResponse(auth_mode=settings.auth_mode)
+
+
+@router.post(
+    "/aws",
+    response_model=TokenResponse,
+    summary="Authenticate with a vvconnect AWS SSO presigned STS token",
+)
+async def aws_login(
+    body: AwsLoginRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> TokenResponse:
+    """Authenticate using a presigned STS GetCallerIdentity token from vvconnect.
+
+    Only available when ``AUTH_MODE=aws``. Returns 400 otherwise.
+
+    The token is a presigned STS URL encoded as ``ssm-aws-v1.<base64url>``.
+    The endpoint validates the URL structure (SSRF protection), calls STS,
+    verifies the caller's AWS account and SSO role, derives permissions via
+    IAM SimulatePrincipalPolicy, upserts the user, and issues a JWT.
+
+    Token and presigned URL are never written to logs.
+    """
+    settings = get_settings()
+    if settings.auth_mode != "aws":
+        raise AuthenticationError("AWS login is disabled — use the configured auth mode")
+
+    from app.auth.aws_auth import aws_login as _aws_login
+    _user, access_token = await _aws_login(body.token, db, settings, request)
+    return TokenResponse(access_token=access_token)
 
 
 @router.post(
@@ -66,7 +128,9 @@ async def login(
     """
     settings = get_settings()
     if settings.auth_mode != "local":
-        raise AuthenticationError("Local login is disabled — use the configured OIDC provider")
+        raise AuthenticationError(
+            "Local login is disabled — use the configured authentication provider"
+        )
 
     # Look up user by email (email is the login identity in local mode)
     result = await db.execute(select(User).where(User.email == body.username))

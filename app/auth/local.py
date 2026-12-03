@@ -59,7 +59,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 _ALGORITHM = "HS256"
 
 
-def create_access_token(*, user_id: int, sub: str, role: str) -> str:
+def create_access_token(*, user_id: int, sub: str, role: str, expire_minutes: int | None = None) -> str:
     """Issue a signed JWT for the given user.
 
     Claims:
@@ -67,11 +67,17 @@ def create_access_token(*, user_id: int, sub: str, role: str) -> str:
       - ``uid``: integer primary key (for fast DB lookup)
       - ``role``: current role at issuance time
       - ``iat``: issued-at (UTC, epoch seconds) — used for session revocation checks
-      - ``exp``: expiry (``JWT_EXPIRE_MINUTES`` from now, default 480 min)
+      - ``exp``: expiry (``expire_minutes`` or ``JWT_EXPIRE_MINUTES`` from now)
+
+    Args:
+        expire_minutes: Override the default JWT lifetime. When None, falls back to
+            ``settings.jwt_expire_minutes``. Used by aws auth mode to apply
+            ``AWS_AUTH_JWT_EXPIRE_MINUTES``.
     """
     settings = get_settings()
     now = datetime.now(timezone.utc)
-    expire = now + timedelta(minutes=settings.jwt_expire_minutes)
+    lifetime = expire_minutes if expire_minutes is not None else settings.jwt_expire_minutes
+    expire = now + timedelta(minutes=lifetime)
     payload: dict[str, Any] = {
         "sub": sub,
         "uid": user_id,

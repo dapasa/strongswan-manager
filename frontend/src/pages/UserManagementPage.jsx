@@ -50,9 +50,15 @@ const TIER1_KEYS = [
 ]
 
 /**
- * Dialog for editing a single operator user's Tier 1 permissions and Shortcut member ID.
+ * Dialog for editing a user's Tier 1 permissions and Shortcut member ID.
+ *
+ * In aws mode:
+ *   - Tier 1 checkboxes are disabled and show a "derived from AWS IAM" note.
+ *   - Save only calls PATCH /users/{id} for shortcut_member_id.
+ *     PUT /users/{id}/permissions is never called (backend returns 409 in aws mode).
+ * In local mode: behaviour is unchanged.
  */
-function PermissionsDialog({ user, open, onOpenChange }) {
+function PermissionsDialog({ user, open, onOpenChange, awsMode }) {
   const permsQuery = useUserPermissions(user?.id, { enabled: open })
   const setPerms = useSetUserPermissions()
   const updateUser = useUpdateUser()
@@ -80,6 +86,7 @@ function PermissionsDialog({ user, open, onOpenChange }) {
   }
 
   function toggleKey(key) {
+    if (awsMode) return // permissions are read-only in aws mode
     setCheckedKeys((prev) => {
       const next = new Set(prev)
       if (next.has(key)) next.delete(key)
@@ -90,16 +97,26 @@ function PermissionsDialog({ user, open, onOpenChange }) {
 
   async function handleSave() {
     const userId = user.id
-    const permsSave = setPerms.mutateAsync({ userId, permissions: [...(checkedKeys ?? [])] })
     const idChanged = shortcutId !== (user.shortcut_member_id ?? '')
-    const idSave = idChanged
-      ? updateUser.mutateAsync({ id: userId, data: { shortcut_member_id: shortcutId || null } })
-      : Promise.resolve()
-    await Promise.all([permsSave, idSave])
+
+    if (awsMode) {
+      // In aws mode only save shortcut_member_id — never call PUT /permissions (409)
+      if (idChanged) {
+        await updateUser.mutateAsync({ id: userId, data: { shortcut_member_id: shortcutId || null } })
+      }
+    } else {
+      // Local mode: save both permissions and shortcut_member_id
+      const permsSave = setPerms.mutateAsync({ userId, permissions: [...(checkedKeys ?? [])] })
+      const idSave = idChanged
+        ? updateUser.mutateAsync({ id: userId, data: { shortcut_member_id: shortcutId || null } })
+        : Promise.resolve()
+      await Promise.all([permsSave, idSave])
+    }
+
     handleOpenChange(false)
   }
 
-  const isSaving = setPerms.isPending || updateUser.isPending
+  const isSaving = awsMode ? updateUser.isPending : (setPerms.isPending || updateUser.isPending)
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -121,16 +138,22 @@ function PermissionsDialog({ user, open, onOpenChange }) {
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                 Tier 1 Permissions
               </p>
+              {awsMode && (
+                <p className="text-xs text-muted-foreground italic">
+                  Derived from AWS IAM at each sign-in. Read-only.
+                </p>
+              )}
               {TIER1_KEYS.map((key) => (
                 <label
                   key={key}
-                  className="flex items-center gap-2 cursor-pointer select-none"
+                  className={`flex items-center gap-2 select-none ${awsMode ? 'cursor-default opacity-60' : 'cursor-pointer'}`}
                 >
                   <input
                     type="checkbox"
                     className="h-4 w-4 rounded border-input"
                     checked={checkedKeys?.has(key) ?? false}
                     onChange={() => toggleKey(key)}
+                    disabled={awsMode}
                   />
                   <span className="text-sm font-mono">{key}</span>
                 </label>
@@ -217,7 +240,8 @@ function TableSkeleton() {
 }
 
 export default function UserManagementPage() {
-  const { user: currentUser } = useAuth()
+  const { user: currentUser, authMode } = useAuth()
+  const awsMode = authMode === 'aws'
   const { data, isLoading, isError, error } = useUsers()
   const updateUser = useUpdateUser()
   const revokeUserSessions = useRevokeUserSessions()
@@ -321,6 +345,12 @@ export default function UserManagementPage() {
       {/* Users table */}
       {!isLoading && !isError && data?.items?.length > 0 && (
         <TooltipProvider>
+          {awsMode && (
+            <div className="rounded-md border border-muted bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
+              <strong>AWS mode:</strong> roles and Tier 1 permissions are derived from AWS IAM at each sign-in
+              and cannot be changed here. Shortcut member ID and active status remain editable.
+            </div>
+          )}
           <div className="rounded-lg border border-surface-border">
             <Table>
               <TableHeader>
@@ -353,9 +383,9 @@ export default function UserManagementPage() {
                       {/* Email */}
                       <TableCell className="text-sm">{user.email}</TableCell>
 
-                      {/* Role — inline select or badge */}
+                      {/* Role — badge only in aws mode (IAM-derived); select otherwise */}
                       <TableCell>
-                        {self ? (
+                        {awsMode || self ? (
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <div>
@@ -365,7 +395,9 @@ export default function UserManagementPage() {
                               </div>
                             </TooltipTrigger>
                             <TooltipContent>
-                              You cannot change your own role
+                              {awsMode
+                                ? 'Role is derived from AWS IAM at each sign-in'
+                                : 'You cannot change your own role'}
                             </TooltipContent>
                           </Tooltip>
                         ) : (
@@ -442,7 +474,7 @@ export default function UserManagementPage() {
                               </Button>
                             </>
                           )}
-                          {user.role === 'operator' && (
+                          {(awsMode ? user.role !== 'admin' : user.role === 'operator') && (
                             <Button
                               variant="outline"
                               size="sm"
@@ -484,6 +516,7 @@ export default function UserManagementPage() {
           user={permDialogUser}
           open={!!permDialogUser}
           onOpenChange={(open) => { if (!open) setPermDialogUser(null) }}
+          awsMode={awsMode}
         />
       )}
     </div>
