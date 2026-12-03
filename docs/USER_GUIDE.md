@@ -312,18 +312,16 @@ Changes on this screen take effect immediately.
 - **Role**: change it with the dropdown (`admin`, `operator`, `viewer`). **Not available in aws mode** — the role is derived from AWS IAM at each sign-in.
 - **Activate / Deactivate**: a deactivated user cannot sign in or use the API, regardless of their AWS permissions. Use this as a kill switch in aws mode.
 - **Revoke sessions**: signs the user out of every device. They can sign in again.
-- **Permissions**: opens the dialog below. **Not available in aws mode** — Tier 1 permissions are derived from AWS IAM at each sign-in.
+- **Permissions**: opens the dialog below. Available for all non-admin users in both modes.
 
-### Permissions dialog (local mode only)
+### Permissions dialog
 
 ![Permissions dialog](images/14-user-permissions.png)
 
-This dialog is not shown when the server is in aws mode.
+- **Tier 1 Permissions**: tick the standing permissions this operator should have (see [the table](#tier-1-permissions-standing)). In **aws mode** the checkboxes are read-only — they reflect the permissions derived from AWS IAM at the user's last sign-in and cannot be changed from the UI.
+- **Shortcut Member ID**: the user's Shortcut member UUID. It is **required** for the user to request Tier 2 access: the request card is filed in Shortcut under this member. This field is editable in both modes.
 
-- **Tier 1 Permissions**: tick the standing permissions this operator should have (see [the table](#tier-1-permissions-standing)).
-- **Shortcut Member ID**: the user's Shortcut member UUID. It is **required** for the user to request Tier 2 access: the request card is filed in Shortcut under this member.
-
-In **aws mode**, the Shortcut Member ID is resolved automatically from the user's AWS session email at first sign-in. An admin can still set or correct it via the Users screen if needed; it is the only user field editable in aws mode besides active status.
+In **aws mode**, the Save button only saves the Shortcut Member ID; permissions are never submitted (the backend rejects them with 409). The Shortcut Member ID is also resolved automatically from the user's AWS session email at first sign-in, but an admin can correct it here if the lookup failed.
 
 ---
 
